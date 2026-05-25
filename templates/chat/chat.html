@@ -1,0 +1,559 @@
+{% extends "base.html" %}
+
+{% block title %}Chat with {{ r.username }}{% endblock %}
+
+{% block extra_head %}
+<style>
+.page{position:relative;z-index:1;padding:20px 28px 28px;max-width:900px;margin:0 auto;}
+
+/* ── CHAT CARD ── */
+.chat-card{
+  background:linear-gradient(145deg,rgba(255,255,255,.92),rgba(248,252,255,.88));
+  backdrop-filter:blur(20px);
+  border:1px solid rgba(180,210,255,.45);
+  border-radius:20px;
+  box-shadow:0 2px 12px rgba(8,145,178,.06),0 8px 32px rgba(8,145,178,.04),inset 0 1px 0 rgba(255,255,255,.8);
+  overflow:hidden;
+  display:flex;flex-direction:column;
+  height:calc(100vh - 130px);
+  animation:fadeUp .4s ease backwards;
+}
+
+/* ── CHAT HEADER ── */
+.chat-header{
+  display:flex;align-items:center;gap:13px;
+  padding:16px 22px;
+  border-bottom:1px solid rgba(180,210,255,.3);
+  background:linear-gradient(135deg,rgba(240,250,255,.7),rgba(235,248,255,.5));
+  flex-shrink:0;
+}
+.ch-avatar{
+  width:40px;height:40px;border-radius:50%;flex-shrink:0;
+  background:linear-gradient(135deg,var(--violet),var(--cyan2));
+  display:flex;align-items:center;justify-content:center;
+  font-size:.68rem;font-weight:900;color:white;
+  box-shadow:0 3px 10px rgba(124,58,237,.28),inset 0 1px 0 rgba(255,255,255,.2);
+  position:relative;
+}
+.ch-avatar::after{
+  content:'';position:absolute;inset:0;border-radius:50%;
+  background:linear-gradient(135deg,rgba(255,255,255,.22),transparent);
+}
+.ch-online{
+  position:absolute;bottom:0;right:0;
+  width:10px;height:10px;border-radius:50%;
+  background:var(--mint2);border:2px solid white;z-index:1;
+  box-shadow:0 0 5px rgba(16,185,129,.5);
+}
+.ch-name{font-family:var(--f2);font-size:.95rem;font-weight:800;color:var(--text);}
+.ch-status{font-size:.65rem;color:var(--mint2);font-weight:700;margin-top:2px;display:flex;align-items:center;gap:4px;}
+.ch-status::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--mint2);display:inline-block;}
+.ch-back{
+  margin-left:auto;
+  display:flex;align-items:center;gap:5px;
+  height:32px;padding:0 13px;border-radius:8px;
+  font-family:var(--f);font-size:.73rem;font-weight:700;
+  background:rgba(255,255,255,.8);border:1px solid rgba(180,210,255,.5);
+  color:var(--text3);text-decoration:none;cursor:none;
+  transition:all .18s;
+}
+.ch-back:hover{background:white;color:var(--text2);box-shadow:0 2px 8px rgba(8,145,178,.10);}
+
+/* ── MESSAGES AREA ── */
+.chat-messages{
+  flex:1;overflow-y:auto;
+  padding:20px 22px;
+  display:flex;flex-direction:column;gap:10px;
+  scroll-behavior:smooth;
+}
+.chat-messages::-webkit-scrollbar{width:5px;}
+.chat-messages::-webkit-scrollbar-track{background:transparent;}
+.chat-messages::-webkit-scrollbar-thumb{background:rgba(8,145,178,.18);border-radius:6px;}
+
+/* date divider */
+.date-divider{
+  display:flex;align-items:center;gap:10px;
+  margin:8px 0;font-size:.65rem;font-weight:700;color:var(--text4);
+}
+.date-divider::before,.date-divider::after{content:'';flex:1;height:1px;background:rgba(180,210,255,.3);}
+
+/* message bubble */
+.msg{
+  display:flex;flex-direction:column;
+  max-width:68%;animation:msgIn .22s ease backwards;
+  position:relative;
+}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.msg.sent{align-self:flex-end;align-items:flex-end;}
+.msg.recv{align-self:flex-start;align-items:flex-start;}
+
+.msg-bubble{
+  padding:10px 14px;border-radius:16px;
+  font-size:.80rem;line-height:1.5;font-weight:500;
+  position:relative;word-break:break-word;
+  cursor:pointer;
+  transition:filter .15s, transform .15s;
+  user-select:none;
+}
+.msg-bubble:active{transform:scale(.98);}
+.msg.sent .msg-bubble{
+  background:linear-gradient(135deg,var(--cyan),var(--cyan2));
+  color:white;
+  border-bottom-right-radius:4px;
+  box-shadow:0 3px 12px rgba(8,145,178,.28);
+}
+.msg.recv .msg-bubble{
+  background:linear-gradient(145deg,rgba(255,255,255,.97),rgba(248,252,255,.94));
+  color:var(--text2);
+  border:1px solid rgba(180,210,255,.45);
+  border-bottom-left-radius:4px;
+  box-shadow:0 2px 8px rgba(8,145,178,.07);
+}
+.msg-bubble.selected{
+  filter:brightness(.92);
+  transform:scale(.99);
+}
+.msg-time{
+  font-size:.60rem;color:var(--text4);font-weight:600;
+  margin-top:4px;padding:0 3px;
+}
+.msg.sent .msg-time{color:rgba(8,145,178,.6);}
+
+/* sender name (for recv) */
+.msg-sender{
+  font-size:.63rem;font-weight:800;color:var(--cyan);
+  margin-bottom:3px;padding:0 3px;
+}
+
+/* ── CONTEXT MENU ── */
+.ctx-menu{
+  position:fixed;
+  background:linear-gradient(145deg,rgba(255,255,255,.98),rgba(245,252,255,.96));
+  border:1px solid rgba(180,210,255,.5);
+  border-radius:14px;
+  box-shadow:0 16px 48px rgba(8,145,178,.18),0 4px 16px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.9);
+  padding:5px;
+  z-index:9999;
+  min-width:160px;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:scale(.9) translateY(-4px);
+  transition:all .18s cubic-bezier(.34,1.56,.64,1);
+}
+.ctx-menu.show{
+  opacity:1;visibility:visible;pointer-events:all;
+  transform:scale(1) translateY(0);
+}
+.ctx-item{
+  display:flex;align-items:center;gap:9px;
+  width:100%;padding:9px 13px;border-radius:9px;
+  font-family:var(--f);font-size:.76rem;font-weight:700;
+  border:none;background:none;cursor:pointer;
+  color:var(--text3);text-align:left;
+  transition:all .14s;white-space:nowrap;
+}
+.ctx-item:hover{background:rgba(8,145,178,.07);color:var(--cyan);}
+.ctx-item-ico{font-size:.9rem;width:18px;text-align:center;}
+.ctx-divider{height:1px;background:rgba(180,210,255,.3);margin:3px 0;}
+.ctx-item-danger{color:#dc2626;}
+.ctx-item-danger:hover{background:rgba(220,38,38,.07);color:#dc2626;}
+
+/* sent-only actions hidden for recv */
+{% comment %} .ctx-sent-only{display:none;} {% endcomment %}
+
+/* ── EDIT MODE in bubble ── */
+.msg-edit-input{
+  min-width:160px;max-width:320px;
+  background:transparent;border:none;outline:none;
+  font-family:var(--f);font-size:.80rem;line-height:1.5;font-weight:500;
+  color:inherit;resize:none;width:100%;
+  border-bottom:1.5px solid rgba(255,255,255,.5);
+  padding-bottom:2px;
+}
+.msg.recv .msg-edit-input{border-bottom-color:rgba(8,145,178,.3);}
+.edit-actions{
+  display:flex;gap:5px;margin-top:5px;
+}
+.edit-btn{
+  height:26px;padding:0 10px;border-radius:7px;border:none;cursor:pointer;
+  font-family:var(--f);font-size:.68rem;font-weight:700;
+  transition:all .15s;
+}
+.edit-save{background:linear-gradient(135deg,var(--cyan),var(--cyan2));color:white;box-shadow:0 2px 8px rgba(8,145,178,.3);}
+.edit-save:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(8,145,178,.4);}
+.edit-cancel{background:rgba(255,255,255,.8);color:var(--text3);border:1px solid rgba(180,210,255,.4);}
+.edit-cancel:hover{color:var(--text2);}
+
+/* ── TOAST ── */
+.toast{
+  position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(10px);
+  background:linear-gradient(135deg,rgba(15,23,42,.92),rgba(30,58,95,.88));
+  color:white;font-family:var(--f);font-size:.74rem;font-weight:700;
+  padding:9px 18px;border-radius:24px;
+  box-shadow:0 8px 24px rgba(0,0,0,.2);
+  opacity:0;transition:all .3s;z-index:99999;pointer-events:none;
+  white-space:nowrap;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+/* ── INPUT AREA ── */
+.chat-input-area{
+  padding:14px 20px 18px;
+  border-top:1px solid rgba(180,210,255,.25);
+  background:rgba(240,248,255,.3);
+  flex-shrink:0;
+}
+.chat-form{display:flex;align-items:center;gap:10px;}
+.msg-input{
+  flex:1;height:44px;padding:0 16px;
+  background:rgba(255,255,255,.97);
+  border:1.5px solid rgba(180,210,255,.55);border-radius:12px;
+  font-family:var(--f);font-size:.82rem;color:var(--text);outline:none;
+  box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 2px 6px rgba(8,145,178,.05);
+  transition:border-color .2s,box-shadow .2s;cursor:none;
+}
+.msg-input:focus{border-color:rgba(8,145,178,.4);box-shadow:0 0 0 3px rgba(8,145,178,.09);}
+.msg-input::placeholder{color:var(--text4);}
+.btn-send{
+  width:44px;height:44px;border-radius:12px;border:none;cursor:none;
+  background:linear-gradient(135deg,var(--cyan),var(--cyan2));
+  color:white;font-size:1.1rem;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 3px 12px rgba(8,145,178,.35),inset 0 1px 0 rgba(255,255,255,.2);
+  transition:all .18s;flex-shrink:0;
+}
+.btn-send:hover{transform:translateY(-2px) scale(1.05);box-shadow:0 6px 20px rgba(8,145,178,.45);}
+.btn-send:active{transform:scale(.96);}
+
+/* empty chat */
+.empty-chat{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  color:var(--text4);text-align:center;padding:40px;
+}
+.empty-chat-ico{font-size:3rem;opacity:.25;margin-bottom:14px;}
+.empty-chat-text{font-size:.80rem;font-weight:600;color:var(--text3);}
+.empty-chat-sub{font-size:.72rem;margin-top:6px;}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="chat-card">
+
+    <!-- Header -->
+    <div class="chat-header">
+      <div class="ch-avatar">
+        {{ r.username|slice:":2"|upper }}
+        <div class="ch-online"></div>
+      </div>
+      <div>
+        <div class="ch-name">{{ r.username }}</div>
+        <div class="ch-status">Online</div>
+      </div>
+      <a href="{% url 'home' %}" class="ch-back">← Back</a>
+    </div>
+
+    <!-- Messages -->
+    <div id="chatBox" class="chat-messages">
+      {% if messages %}
+        <div class="date-divider">Today</div>
+        {% for message in messages %}
+          {% if message.sender == request.user %}
+          <div class="msg sent" data-id="{{ message.id }}">
+            <div class="msg-bubble" onclick="showCtx(event, this, true, {{ message.id }})">{{ message.content }}</div>
+            <div class="msg-time">{{ message.timestamp|date:"H:i" }}</div>
+          </div>
+          {% else %}
+          <div class="msg recv" data-id="{{ message.id }}">
+            <div class="msg-sender">{{ message.sender.username }}</div>
+            <div class="msg-bubble" onclick="showCtx(event, this, false, {{ message.id }})">{{ message.content }}</div>
+            <div class="msg-time">{{ message.timestamp|date:"H:i" }}</div>
+          </div>
+          {% endif %}
+        {% endfor %}
+      {% else %}
+        <div class="empty-chat">
+          <div class="empty-chat-ico">💬</div>
+          <div class="empty-chat-text">No messages yet</div>
+          <div class="empty-chat-sub">Send a message to start the conversation</div>
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- Input -->
+    <div class="chat-input-area">
+      <form method="POST" id="messageForm" class="chat-form">
+        {% csrf_token %}
+        <input type="text" name="msg" id="messageInput" class="msg-input" placeholder="Type your message...">
+        <button type="submit" class="btn-send">➤</button>
+      </form>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── CONTEXT MENU ── -->
+<div class="ctx-menu" id="ctxMenu">
+  <button class="ctx-item ctx-sent-only" id="ctxEdit" onclick="startEdit()">
+    <span class="ctx-item-ico">✏️</span> Edit
+  </button>
+  <button class="ctx-item" onclick="copyMsg()">
+    <span class="ctx-item-ico">📋</span> Copy
+  </button>
+  <button class="ctx-item" onclick="shareMsg()">
+    <span class="ctx-item-ico">🔗</span> Share
+  </button>
+  <div class="ctx-divider ctx-sent-only" id="ctxDivider"></div>
+  <button class="ctx-item ctx-item-danger ctx-sent-only" id="ctxDelete" onclick="deleteMsg()">
+    <span class="ctx-item-ico">🗑️</span> Delete
+  </button>
+</div>
+
+<!-- ── TOAST ── -->
+<div class="toast" id="toast"></div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+/* ── URL BASE (IMPORTANT FIX) ── */
+const editUrlBase = "{% url 'edit_message' 0 %}";
+const deleteUrlBase = "{% url 'delete_message' 0 %}";
+
+/* ── STATE ── */
+let activeBubble = null;
+let activeMsgId  = null;
+let isSentMsg    = false;
+const ctxMenu    = document.getElementById('ctxMenu');
+
+/* ── SHOW CONTEXT MENU ── */
+function showCtx(e, bubble, isSent, msgId) {
+  e.stopPropagation();
+
+  if (activeBubble && activeBubble !== bubble) {
+    activeBubble.classList.remove('selected');
+  }
+
+  activeBubble = bubble;
+  activeMsgId  = msgId;
+  isSentMsg    = isSent;
+  bubble.classList.add('selected');
+
+  // ✅ FIX: show edit/delete properly
+  document.querySelectorAll('.ctx-sent-only').forEach(el => {
+    el.style.display = isSent ? 'flex' : 'none';
+  });
+
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const mw = 170, mh = isSent ? 148 : 80;
+  let x = e.clientX, y = e.clientY;
+
+  if (x + mw > vw - 8) x = vw - mw - 8;
+  if (y + mh > vh - 8) y = vh - mh - 8;
+
+  ctxMenu.style.left = x + 'px';
+  ctxMenu.style.top  = y + 'px';
+  ctxMenu.classList.add('show');
+}
+
+/* ── CLOSE MENU ── */
+function closeCtx() {
+  ctxMenu.classList.remove('show');
+  if (activeBubble) activeBubble.classList.remove('selected');
+}
+document.addEventListener('click', closeCtx);
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closeCtx(); });
+
+/* ── COPY ── */
+function copyMsg() {
+  if (!activeBubble) return;
+  const text = activeBubble.innerText.trim();
+  navigator.clipboard.writeText(text).then(() => showToast('✅ Copied!'));
+  closeCtx();
+}
+
+/* ── SHARE ── */
+function shareMsg() {
+  if (!activeBubble) return;
+  const text = activeBubble.innerText.trim();
+
+  if (navigator.share) {
+    navigator.share({ text });
+  } else {
+    navigator.clipboard.writeText(text).then(() => showToast('🔗 Link copied!'));
+  }
+
+  closeCtx();
+}
+
+/* ── EDIT ── */
+function startEdit() {
+  if (!activeBubble || !isSentMsg) return;
+  closeCtx();
+
+  const original = activeBubble.innerText.trim();
+
+  activeBubble.innerHTML = `
+    <textarea class="msg-edit-input" rows="1">${original}</textarea>
+    <div class="edit-actions">
+      <button class="edit-btn edit-save" onclick="saveEdit(${activeMsgId})">Save</button>
+      <button class="edit-btn edit-cancel" onclick="cancelEdit('${original.replace(/'/g,"\\'")}', ${activeMsgId})">Cancel</button>
+    </div>`;
+
+  const ta = activeBubble.querySelector('textarea');
+  ta.focus();
+  ta.style.height = ta.scrollHeight + 'px';
+  ta.addEventListener('input', () => {
+    ta.style.height = 'auto';
+    ta.style.height = ta.scrollHeight + 'px';
+  });
+}
+
+function saveEdit(msgId) {
+  const ta = activeBubble ? activeBubble.querySelector('textarea') : null;
+  if (!ta) return;
+
+  const newText = ta.value.trim();
+  if (!newText) return;
+
+  const url = editUrlBase.replace('0', msgId);
+
+  fetch(url, {
+    method: 'POST',
+    headers: {
+      'X-CSRFToken': '{{ csrf_token }}',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ content: newText })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      activeBubble.innerHTML = newText;
+      activeBubble.onclick = (e) => showCtx(e, activeBubble, true, msgId);
+      showToast('✏️ Message edited');
+    } else {
+      showToast('❌ Edit failed');
+    }
+  })
+  .catch(() => showToast('❌ Error'));
+}
+
+function cancelEdit(original, msgId) {
+  if (!activeBubble) return;
+  activeBubble.innerHTML = original;
+  activeBubble.onclick = (e) => showCtx(e, activeBubble, true, msgId);
+}
+
+/* ── DELETE ── */
+function deleteMsg() {
+  if (!activeMsgId || !isSentMsg) return;
+
+  const url = deleteUrlBase.replace('0', activeMsgId);
+
+  fetch(url, {
+    method: 'POST',
+    headers: {
+      'X-CSRFToken': '{{ csrf_token }}',
+      'Content-Type': 'application/json'
+    }
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      const msgEl = document.querySelector(`.msg[data-id="${activeMsgId}"]`);
+      if (msgEl) msgEl.remove();
+      showToast('🗑️ Message deleted');
+    } else {
+      showToast('❌ Delete failed');
+    }
+  })
+  .catch(() => showToast('❌ Error'));
+}
+
+/* ── TOAST ── */
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ── FETCH / SEND ── */
+let isUserScrolling = false;
+let isFirstLoad = true;
+const chatBox = document.getElementById('chatBox');
+
+chatBox.addEventListener('scroll', () => {
+  isUserScrolling = chatBox.scrollTop + chatBox.clientHeight < chatBox.scrollHeight - 60;
+});
+
+function fetchMessages() {
+  fetch('/chat/{{ r.username }}/get_messages/')
+    .then(r => r.json())
+    .then(data => {
+      const current = chatBox.querySelectorAll('.msg').length;
+
+      if (data.messages.length !== current) {
+        chatBox.innerHTML = '<div class="date-divider">Today</div>';
+
+        data.messages.forEach(msg => {
+          const isSent = msg.sender === '{{ request.user.username }}';
+          const el = document.createElement('div');
+
+          el.className = 'msg ' + (isSent ? 'sent' : 'recv');
+          el.dataset.id = msg.id;
+
+          el.innerHTML = isSent
+            ? `<div class="msg-bubble" onclick="showCtx(event,this,true,${msg.id})">${msg.content}</div>
+               <div class="msg-time">${msg.timestamp}</div>`
+            : `<div class="msg-sender">${msg.sender}</div>
+               <div class="msg-bubble" onclick="showCtx(event,this,false,${msg.id})">${msg.content}</div>
+               <div class="msg-time">${msg.timestamp}</div>`;
+
+          chatBox.appendChild(el);
+        });
+
+        if (isFirstLoad || !isUserScrolling) {
+          chatBox.scrollTop = chatBox.scrollHeight;
+          isFirstLoad = false;
+        }
+      }
+    })
+    .catch(e => console.error('Fetch error:', e));
+}
+
+window.onload = function() {
+  fetchMessages();
+  chatBox.scrollTop = chatBox.scrollHeight;
+};
+
+setInterval(fetchMessages, 1000);
+
+/* ── SEND MESSAGE ── */
+document.getElementById('messageForm').onsubmit = function(e) {
+  e.preventDefault();
+
+  const inp = document.getElementById('messageInput');
+  const msg = inp.value.trim();
+  if (!msg) return;
+
+  fetch('', {
+    method: 'POST',
+    headers: {
+      'X-CSRFToken': '{{ csrf_token }}',
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: `msg=${encodeURIComponent(msg)}`
+  })
+  .then(() => {
+    inp.value = '';
+    fetchMessages();
+    chatBox.scrollTop = chatBox.scrollHeight;
+  })
+  .catch(e => console.error('Send error:', e));
+};
+</script>
+{% endblock %}
